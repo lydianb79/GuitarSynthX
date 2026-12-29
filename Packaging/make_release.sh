@@ -76,7 +76,7 @@ check_app Intel x86_64
 # ---- notarize, then staple the ticket so the first launch also works offline
 notarize_app() {
   local app="build/GuitarSynthX-$1.app" zip="build/notarize-$1.zip" result id
-  echo "> Notarizing ${app} (usually takes a few minutes)..."
+  echo "> ${app}"
   rm -f "${zip}"
   ditto -c -k --keepParent "${app}" "${zip}"
   result=$(xcrun notarytool submit "${zip}" --keychain-profile "${NOTARY_PROFILE}" --wait 2>&1) || true
@@ -93,8 +93,15 @@ notarize_app() {
   xcrun stapler validate "${app}"
   spctl --assess --type execute --verbose=2 "${app}"
 }
-notarize_app AppleSilicon
-notarize_app Intel
+# Both at once, each with its own log so the output doesn't get mixed up.
+echo "> Notarizing both apps (usually takes a few minutes)..."
+notarize_app AppleSilicon > build/notarize-AppleSilicon.log 2>&1 & PID_ARM=$!
+notarize_app Intel > build/notarize-Intel.log 2>&1 & PID_INTEL=$!
+NOTARIZED=1
+wait "${PID_ARM}" || NOTARIZED=0
+wait "${PID_INTEL}" || NOTARIZED=0
+cat build/notarize-AppleSilicon.log build/notarize-Intel.log
+if [[ $NOTARIZED -eq 0 ]]; then echo "ERROR: notarization failed, see above."; exit 1; fi
 
 # ---- zip (ditto keeps the signature, ticket and permissions intact)
 mkdir -p dist
