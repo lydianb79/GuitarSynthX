@@ -45,24 +45,26 @@
 ## Download & install
 
 Get the app from the [Releases page](https://github.com/lydianb79/GuitarSynthX/releases/latest)
-and pick the zip for your Mac:
+and pick the file for your Mac:
 
 | Download | For |
 |---|---|
+| `GuitarSynthX-…-macOS-Universal.dmg` | Any Mac, Apple Silicon or Intel |
 | `GuitarSynthX-…-macOS-AppleSilicon.zip` | Apple Silicon Macs (M1 and later) |
 | `GuitarSynthX-…-macOS-Intel.zip` | Intel Macs |
 
-Not sure which one you have? Apple menu ▸ **About This Mac**: *Chip: Apple M…*
-means Apple Silicon; *Processor: Intel…* means Intel.
+Not sure which one you have? Take the `.dmg`, or check Apple menu ▸
+**About This Mac**: *Chip: Apple M…* means Apple Silicon; *Processor: Intel…*
+means Intel.
 
-1. Unzip the download and drag the app into **Applications**.
+1. Open the `.dmg` (or unzip the `.zip`) and drag the app into **Applications**.
 2. Open the app. Since version 1.3.1 it is signed and notarized by Apple. If
    macOS asks whether to open an app downloaded from the internet, click **Open**.
 3. Click **Allow** when asked for **microphone access**. That is how the app
    hears your guitar. If you clicked *Don't Allow*, turn it on under
    *System Settings ▸ Privacy & Security ▸ Microphone*.
 
-To check a download, compare `shasum -a 256 <file>.zip` with the checksum in
+To check a download, compare `shasum -a 256 <file>` with the checksum in
 the release notes.
 
 **You'll need:** macOS 13 Ventura or later, and an audio interface with an
@@ -266,6 +268,10 @@ xcrun notarytool store-credentials notary --apple-id <apple id> --team-id <team 
 
 Set `SIGN_ID` or `NOTARY_PROFILE` to use a different certificate or profile.
 
+`./Packaging/make_dmg.sh` builds a notarized disk image with the universal app
+into `dist/`. `make_release.sh` doesn't include it, so add it to the release
+yourself with `gh release upload v<version> dist/<file>.dmg`.
+
 `dist/` and `build/` are ignored by git.
 
 ## How it works
@@ -287,6 +293,7 @@ Sources/
 Packaging/
   build_app.sh             builds the per-architecture apps
   make_release.sh          builds, signs, notarizes, zips and publishes a release
+  make_dmg.sh              builds a notarized universal disk image
   Info.plist, *.entitlements
   Icon/                    AppIcon.svg (source), AppIcon-1024.png, AppIcon.icns
 Tests/                     engine tests, benchmark, preset checker
