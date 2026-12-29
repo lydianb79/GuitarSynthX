@@ -1,6 +1,6 @@
 #!/bin/bash
-# Builds optimised, ad-hoc signed GuitarSynthX apps into ./build, named by
-# the architecture they run on:
+# Builds optimised, signed GuitarSynthX apps into ./build, named by the
+# architecture they run on:
 #
 #   build/GuitarSynthX-AppleSilicon.app   arm64
 #   build/GuitarSynthX-Intel.app          x86_64
@@ -11,6 +11,9 @@
 #   ./Packaging/build_app.sh arm64       # Apple Silicon app only
 #   ./Packaging/build_app.sh x86_64      # Intel app only
 #
+# Apps are signed ad-hoc unless SIGN_ID names a certificate in your keychain
+# (make_release.sh sets it to your Developer ID).
+#
 # Each architecture is compiled separately (and merged with `lipo` for the
 # universal app), so this works with just the Xcode Command Line Tools.
 set -euo pipefail
@@ -18,6 +21,9 @@ cd "$(dirname "$0")/.."
 
 MODE="${1:-all}"
 MIN_OS="13.0"
+SIGN_ID="${SIGN_ID:--}"
+# Notarization needs a secure timestamp; ad-hoc signatures can't have one.
+if [[ "$SIGN_ID" == "-" ]]; then TIMESTAMP="--timestamp=none"; else TIMESTAMP="--timestamp"; fi
 case "$MODE" in
   all|universal) ARCHS=(arm64 x86_64) ;;
   arm64|x86_64) ARCHS=("$MODE") ;;
@@ -47,7 +53,8 @@ make_app() {
   cp Packaging/Info.plist "$app/Contents/Info.plist"
   cp Packaging/Icon/AppIcon.icns "$app/Contents/Resources/AppIcon.icns"
   printf 'APPL????' > "$app/Contents/PkgInfo"
-  codesign --force --options runtime --entitlements Packaging/GuitarSynthX.entitlements --sign - "$app"
+  xattr -cr "$app"
+  codesign --force --options runtime "$TIMESTAMP" --entitlements Packaging/GuitarSynthX.entitlements --sign "$SIGN_ID" "$app"
   touch "$app"   # make Finder/Dock pick up the icon
   echo "OK: ${app}  [$(lipo -archs "$app/Contents/MacOS/GuitarSynthX")]"
 }
@@ -72,7 +79,8 @@ for ARCH in "${ARCHS[@]}"; do
   BINARIES+=("${SLICES}/${ARCH}/GuitarSynthX")
 done
 
-echo "> Packaging and signing (ad-hoc, hardened runtime + audio-input entitlement)..."
+if [[ "$SIGN_ID" == "-" ]]; then SIGNER="ad-hoc"; else SIGNER="$SIGN_ID"; fi
+echo "> Packaging and signing (${SIGNER}, hardened runtime + audio-input entitlement)..."
 for ARCH in "${ARCHS[@]}"; do
   make_app "$(app_name "$ARCH")" "${SLICES}/${ARCH}/GuitarSynthX"
 done

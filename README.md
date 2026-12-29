@@ -56,10 +56,8 @@ Not sure which one you have? Apple menu ▸ **About This Mac**: *Chip: Apple M�
 means Apple Silicon; *Processor: Intel…* means Intel.
 
 1. Unzip the download and drag the app into **Applications**.
-2. **First launch:** the app isn't notarized by Apple, so macOS blocks it the
-   first time. Right-click (or Control-click) the app, choose **Open**, then
-   **Open** again. Or try to open it, then click **Open Anyway** under
-   *System Settings ▸ Privacy & Security*. You only need to do this once.
+2. Open the app. Since version 1.3.1 it is signed and notarized by Apple. If
+   macOS asks whether to open an app downloaded from the internet, click **Open**.
 3. Click **Allow** when asked for **microphone access**. That is how the app
    hears your guitar. If you clicked *Don't Allow*, turn it on under
    *System Settings ▸ Privacy & Security ▸ Microphone*.
@@ -245,9 +243,11 @@ clips, goes silent or drifts more than 1 dB from the target loudness.
    ```bash
    ./Packaging/make_release.sh
    ```
-   This builds both architectures and checks each app (right architecture,
-   valid signature, right version). It zips them into `dist/` with `ditto`,
-   which keeps the signature intact. Then it writes the release notes from
+   This builds both architectures, signs them with your Developer ID and
+   checks each app (right architecture, valid signature, right version). Apple
+   then notarizes both apps, and the script staples the tickets to them. It
+   zips them into `dist/` with `ditto`, which keeps the signature and ticket
+   intact. Then it writes the release notes from
    the changelog plus download, install and checksum sections, and publishes
    the release on GitHub.
    * With the [GitHub CLI](https://cli.github.com) installed and logged in
@@ -256,6 +256,15 @@ clips, goes silent or drifts more than 1 dB from the target loudness.
      new-release page opens with the tag and title filled in. Paste the
      notes, drag in the two zips from `dist/` and click **Publish release**.
    * `--no-publish` stops after the zips and notes.
+
+The script needs a *Developer ID Application* certificate in your keychain
+and a `notarytool` profile named `notary`, which you create once:
+
+```bash
+xcrun notarytool store-credentials notary --apple-id <apple id> --team-id <team id>
+```
+
+Set `SIGN_ID` or `NOTARY_PROFILE` to use a different certificate or profile.
 
 `dist/` and `build/` are ignored by git.
 
@@ -277,7 +286,7 @@ Sources/
     SynthController.swift  devices, engine lifecycle, presets, saved settings
 Packaging/
   build_app.sh             builds the per-architecture apps
-  make_release.sh          builds, checks, zips and publishes a release
+  make_release.sh          builds, signs, notarizes, zips and publishes a release
   Info.plist, *.entitlements
   Icon/                    AppIcon.svg (source), AppIcon-1024.png, AppIcon.icns
 Tests/                     engine tests, benchmark, preset checker
@@ -293,9 +302,9 @@ your speakers.
 
 * **Single notes on a normal guitar input.** Chords need a hexaphonic pickup
   and **Hex** input mode (see [Playing chords](#playing-chords)).
-* **Not notarized.** Releases are signed ad-hoc, so macOS shows a warning on
-  first launch (see [Download & install](#download--install)). Removing it
-  requires signing with an Apple Developer ID and notarizing.
+* **Notarized since 1.3.1.** Older releases, and apps you build yourself with
+  `build_app.sh`, are signed ad-hoc. macOS blocks an ad-hoc signed download on
+  first launch until you allow it under *System Settings ▸ Privacy & Security*.
 * **Unplugging the audio device** while the app runs stops the audio. Choose a
   device again in Audio Settings.
 * **Intel build:** compiled and checked, but not yet tested on an Intel Mac.

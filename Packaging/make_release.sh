@@ -1,13 +1,18 @@
 #!/bin/bash
-# Builds, checks, zips and publishes a GuitarSynthX release in one go.
+# Builds, signs, notarizes, zips and publishes a GuitarSynthX release in one go.
 #
-#   ./Packaging/make_release.sh            # build + zip + publish on GitHub
-#   ./Packaging/make_release.sh --no-publish   # build + zip + notes only
+#   ./Packaging/make_release.sh            # build + notarize + zip + publish on GitHub
+#   ./Packaging/make_release.sh --no-publish   # build + notarize + zip + notes only
 #
 # The version comes from CFBundleShortVersionString in Packaging/Info.plist and
 # the release notes from the matching section of CHANGELOG.md. Publishing uses
 # the GitHub CLI (`gh`) if it is installed and logged in; otherwise the notes
 # are copied to the clipboard and the "new release" page opens in your browser.
+#
+# Needs a "Developer ID Application" certificate (override with SIGN_ID=...) and
+# a notarytool keychain profile (default "notary", override with
+# NOTARY_PROFILE=...), created once with:
+#   xcrun notarytool store-credentials notary --apple-id <apple id> --team-id <team id>
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -39,6 +44,17 @@ if [[ $PUBLISH -eq 1 ]] && command -v gh >/dev/null 2>&1 && gh auth status >/dev
   fi
 fi
 
+# ---- signing certificate and notary credentials
+SIGN_ID="${SIGN_ID:-$(security find-identity -v -p codesigning | awk '/Developer ID Application/ && !id { id = $2 } END { print id }')}"
+if [[ -z "${SIGN_ID}" ]]; then
+  echo "ERROR: no Developer ID Application certificate in your keychain."; exit 1
+fi
+export SIGN_ID
+NOTARY_PROFILE="${NOTARY_PROFILE:-notary}"
+if ! xcrun notarytool history --keychain-profile "${NOTARY_PROFILE}" >/dev/null 2>&1; then
+  echo "ERROR: notarytool profile '${NOTARY_PROFILE}' doesn't work. See the top of this script."; exit 1
+fi
+
 # ---- build both architectures
 ./Packaging/build_app.sh
 
@@ -57,7 +73,30 @@ check_app() {
 check_app AppleSilicon arm64
 check_app Intel x86_64
 
-# ---- zip (ditto keeps the code signature and permissions intact)
+# ---- notarize, then staple the ticket so the first launch also works offline
+notarize_app() {
+  local app="build/GuitarSynthX-$1.app" zip="build/notarize-$1.zip" result id
+  echo "> Notarizing ${app} (usually takes a few minutes)..."
+  rm -f "${zip}"
+  ditto -c -k --keepParent "${app}" "${zip}"
+  result=$(xcrun notarytool submit "${zip}" --keychain-profile "${NOTARY_PROFILE}" --wait 2>&1) || true
+  rm -f "${zip}"
+  echo "${result}"
+  if ! grep -q "status: Accepted" <<<"${result}"; then
+    id=$(awk '/^ *id:/ && !id { id = $2 } END { print id }' <<<"${result}")
+    if [[ -n "${id}" ]]; then
+      xcrun notarytool log "${id}" --keychain-profile "${NOTARY_PROFILE}" || true
+    fi
+    echo "ERROR: ${app} was not notarized"; exit 1
+  fi
+  xcrun stapler staple "${app}"
+  xcrun stapler validate "${app}"
+  spctl --assess --type execute --verbose=2 "${app}"
+}
+notarize_app AppleSilicon
+notarize_app Intel
+
+# ---- zip (ditto keeps the signature, ticket and permissions intact)
 mkdir -p dist
 ZIPS=()
 for n in AppleSilicon Intel; do
@@ -89,7 +128,7 @@ NOTES="dist/RELEASE_NOTES-${TAG}.md"
   echo "## Installing"
   echo
   echo "1. Unzip and drag the app to your Applications folder."
-  echo "2. **First launch:** the app is ad-hoc signed, not notarized by Apple, so macOS blocks it the first time. Right-click (or Control-click) the app and choose **Open**, then **Open** again. Or click **Open Anyway** under *System Settings > Privacy & Security*."
+  echo "2. Open the app. It is signed and notarized by Apple. If macOS asks whether to open an app downloaded from the internet, click **Open**."
   echo "3. Allow **microphone access** when asked. Without it the app can't hear your guitar."
   echo "4. Choose your audio interface in Audio Settings (Cmd-,). Using the same device for input and output gives the lowest latency."
   echo

@@ -4,6 +4,14 @@ All notable changes to GuitarSynthX. Versions follow `CFBundleShortVersionString
 in `Packaging/Info.plist`; `Packaging/make_release.sh` copies the section for the
 version being released into the GitHub release notes.
 
+## [1.3.1] - 2026-12-29
+
+### Changed
+- **Notarized by Apple.** The app is now signed with a Developer ID and
+  notarized, so macOS no longer blocks it on first launch. Because the
+  signature is new, macOS may ask for microphone access once more after you
+  update. Nothing else has changed since 1.3.0.
+
 ## [1.3.0] - 2026-11-18
 
 ### Added
